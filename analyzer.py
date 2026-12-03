@@ -68,12 +68,15 @@ _key_index = 0
 
 # Errors worth retrying on the *next* key: quota exhaustion (429), a
 # project being denied/suspended (403 — e.g. "Your project has been denied
-# access"), and transient server-side failures (500/503). A 400-class error
-# is about the request itself and would fail identically on every key, so
-# it is deliberately NOT included here and is re-raised immediately.
-_RETRYABLE_STATUS_CODES = {"429", "403", "500", "503"}
+# access"), and transient server-side failures (500/503/504 -- a 504 here
+# means Gemini's own backend timed out completing the request, not that our
+# client gave up, so it's just as transient as a 503 overload). A 400-class
+# error is about the request itself and would fail identically on every
+# key, so it is deliberately NOT included here and is re-raised immediately.
+_RETRYABLE_STATUS_CODES = {"429", "403", "500", "503", "504"}
 _RETRYABLE_MARKERS = (
     "RESOURCE_EXHAUSTED", "PERMISSION_DENIED", "UNAVAILABLE", "INTERNAL",
+    "DEADLINE_EXCEEDED",
 )
 
 # A 404 here means the *model id* has been retired, not that this key or
