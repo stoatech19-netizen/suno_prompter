@@ -730,6 +730,20 @@ function setStatus(message, isError) {
   statusEl.classList.toggle("error", !!isError);
 }
 
+// While a generate/analyze request is in flight, poll the server for
+// whether it's silently retrying a slow/failed Gemini call so a long wait
+// shows as "retrying", not a frozen page. Falls back to baseMessage
+// whenever nothing is currently retrying. Caller must clearInterval() the
+// returned id once the request settles.
+function pollRetryStatus(baseMessage) {
+  return setInterval(() => {
+    fetch("/api/generation-status")
+      .then((res) => res.json())
+      .then((data) => setStatus((data && data.message) || baseMessage, false))
+      .catch(() => {});
+  }, 2000);
+}
+
 function renderFeatures(mode, localFeatures, analysis) {
   featuresBody.innerHTML = "";
   const genreMoodRows = [
@@ -881,7 +895,9 @@ async function regenerate() {
   categorySubmitBtn.disabled = true;
   ctaSubmitBtn.disabled = true;
   refreshBtn.textContent = "생성 중...";
-  setStatus("같은 분위기로 새로운 변형들을 만드는 중입니다... (최대 1~2분 정도 소요될 수 있습니다)", false);
+  const baseStatus = "같은 분위기로 새로운 변형들을 만드는 중입니다... (최대 1~2분 정도 소요될 수 있습니다)";
+  setStatus(baseStatus, false);
+  const retryPollId = pollRetryStatus(baseStatus);
 
   try {
     const res = tab === "cta"
@@ -925,6 +941,7 @@ async function regenerate() {
   } catch (err) {
     setStatus("서버와 통신할 수 없습니다.", true);
   } finally {
+    clearInterval(retryPollId);
     requestInFlight = false;
     submitBtn.disabled = !fileInput.files[0];
     categorySubmitBtn.disabled = !categoryInput.value.trim();
@@ -959,7 +976,9 @@ form.addEventListener("submit", async (e) => {
   submitBtn.disabled = true;
   categorySubmitBtn.disabled = true;
   ctaSubmitBtn.disabled = true;
-  setStatus("분석 중입니다... (최대 30초 정도 소요될 수 있습니다)", false);
+  const baseStatus = "분석 중입니다... (최대 30초 정도 소요될 수 있습니다)";
+  setStatus(baseStatus, false);
+  const retryPollId = pollRetryStatus(baseStatus);
 
   const formData = new FormData();
   formData.append("file", file);
@@ -985,6 +1004,7 @@ form.addEventListener("submit", async (e) => {
   } catch (err) {
     setStatus("서버와 통신할 수 없습니다.", true);
   } finally {
+    clearInterval(retryPollId);
     requestInFlight = false;
     submitBtn.disabled = !fileInput.files[0];
     categorySubmitBtn.disabled = !categoryInput.value.trim();
@@ -1004,7 +1024,9 @@ categoryForm.addEventListener("submit", async (e) => {
   submitBtn.disabled = true;
   categorySubmitBtn.disabled = true;
   ctaSubmitBtn.disabled = true;
-  setStatus("카테고리에 맞는 배경음악 스타일을 만드는 중입니다... (최대 1~2분 정도 소요될 수 있습니다)", false);
+  const baseStatus = "카테고리에 맞는 배경음악 스타일을 만드는 중입니다... (최대 1~2분 정도 소요될 수 있습니다)";
+  setStatus(baseStatus, false);
+  const retryPollId = pollRetryStatus(baseStatus);
 
   try {
     const res = await fetch("/api/analyze-category", {
@@ -1037,6 +1059,7 @@ categoryForm.addEventListener("submit", async (e) => {
   } catch (err) {
     setStatus("서버와 통신할 수 없습니다.", true);
   } finally {
+    clearInterval(retryPollId);
     requestInFlight = false;
     submitBtn.disabled = !fileInput.files[0];
     categorySubmitBtn.disabled = !categoryInput.value.trim();
@@ -1057,7 +1080,9 @@ ctaForm.addEventListener("submit", async (e) => {
   submitBtn.disabled = true;
   categorySubmitBtn.disabled = true;
   ctaSubmitBtn.disabled = true;
-  setStatus("CTA 프롬프트를 만드는 중입니다... (최대 1~2분 정도 소요될 수 있습니다)", false);
+  const baseStatus = "CTA 프롬프트를 만드는 중입니다... (최대 1~2분 정도 소요될 수 있습니다)";
+  setStatus(baseStatus, false);
+  const retryPollId = pollRetryStatus(baseStatus);
 
   try {
     const res = await fetch("/api/generate-cta", {
@@ -1092,6 +1117,7 @@ ctaForm.addEventListener("submit", async (e) => {
   } catch (err) {
     setStatus("서버와 통신할 수 없습니다.", true);
   } finally {
+    clearInterval(retryPollId);
     requestInFlight = false;
     submitBtn.disabled = !fileInput.files[0];
     categorySubmitBtn.disabled = !categoryInput.value.trim();

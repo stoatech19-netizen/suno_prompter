@@ -21,6 +21,7 @@ from analyzer import (
     build_suno_prompt,
     extract_local_features,
     generate_cta,
+    get_retry_status,
     regenerate_cta,
     regenerate_variations,
 )
@@ -204,6 +205,14 @@ def tab_closing():
     with _heartbeat_lock:
         _closing_requested_at = time.time()
     return "", 204
+
+
+@app.route("/api/generation-status")
+def generation_status():
+    # Polled by the browser while a generate/analyze request is in flight,
+    # so a long wait caused by Gemini-side retries shows as "retrying"
+    # instead of looking frozen. Returns null when nothing is retrying.
+    return jsonify({"message": get_retry_status()})
 
 
 @app.route("/api/analyze", methods=["POST"])

@@ -1,5 +1,6 @@
 """Audio feature extraction + Gemini-based style analysis for Suno prompt generation."""
 import json
+import threading
 import time
 
 import httpx
@@ -115,6 +116,26 @@ def _is_model_unavailable_error(e):
     return any(marker in message.upper() for marker in _MODEL_UNAVAILABLE_MARKERS)
 
 
+# A single shared slot for "what is the in-flight Gemini call currently
+# doing", so the browser can poll it (via app.py's /api/generation-status)
+# and show the user that a long wait is an active retry, not a frozen
+# request. One slot is enough -- this app only ever has one generation
+# request in flight at a time (the submit buttons are disabled for the
+# duration), so there's no need for per-request tracking.
+_retry_status_lock = threading.Lock()
+_retry_status = {"message": None}
+
+
+def _set_retry_status(message):
+    with _retry_status_lock:
+        _retry_status["message"] = message
+
+
+def get_retry_status():
+    with _retry_status_lock:
+        return _retry_status["message"]
+
+
 def _generate_with_rotation(contents, config, api_keys):
     """Call Gemini, rotating through the given API keys whenever the
     current one fails with a key/project-level error (quota, permission
@@ -134,34 +155,44 @@ def _generate_with_rotation(contents, config, api_keys):
 
     global _key_index
     last_err = None
-    for model in GEMINI_MODELS:
-        # Even with a single key, retry at least once on a retryable error:
-        # Gemini's 503 "high demand" spikes are usually gone within a couple
-        # seconds, and without this a lone key would fail on the first blip
-        # with nothing left to rotate to.
-        attempts = max(len(keys), 2)
-        for i in range(attempts):
-            idx = (_key_index + i) % len(keys)
-            try:
-                client = genai.Client(
-                    api_key=keys[idx],
-                    http_options=types.HttpOptions(timeout=_GEMINI_TIMEOUT_MS),
-                )
-                response = client.models.generate_content(
-                    model=model, contents=contents, config=config
-                )
-                _key_index = idx
-                return response
-            except Exception as e:
-                last_err = e
-                if _is_model_unavailable_error(e):
-                    break  # every key will 404 the same way -- try the next model
-                if _is_retryable_key_error(e):
-                    if i < attempts - 1:
-                        time.sleep(1.5)
-                    continue
-                raise
-    raise last_err
+    retry_count = 0
+    _set_retry_status(None)
+    try:
+        for model in GEMINI_MODELS:
+            # Even with a single key, retry at least once on a retryable error:
+            # Gemini's 503 "high demand" spikes are usually gone within a couple
+            # seconds, and without this a lone key would fail on the first blip
+            # with nothing left to rotate to.
+            attempts = max(len(keys), 2)
+            for i in range(attempts):
+                idx = (_key_index + i) % len(keys)
+                try:
+                    client = genai.Client(
+                        api_key=keys[idx],
+                        http_options=types.HttpOptions(timeout=_GEMINI_TIMEOUT_MS),
+                    )
+                    response = client.models.generate_content(
+                        model=model, contents=contents, config=config
+                    )
+                    _key_index = idx
+                    return response
+                except Exception as e:
+                    last_err = e
+                    if _is_model_unavailable_error(e):
+                        break  # every key will 404 the same way -- try the next model
+                    if _is_retryable_key_error(e):
+                        retry_count += 1
+                        _set_retry_status(
+                            "Gemini 서버 응답이 지연되고 있어 자동으로 재시도하고 "
+                            f"있습니다 ({retry_count}번째 재시도 중)... 계속 기다려주세요."
+                        )
+                        if i < attempts - 1:
+                            time.sleep(1.5)
+                        continue
+                    raise
+        raise last_err
+    finally:
+        _set_retry_status(None)
 
 
 # finish_reason values that mean Gemini deliberately withheld the response
