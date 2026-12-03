@@ -957,6 +957,28 @@ _CTA_SAFETY_NOTE = (
     "read as despairing."
 )
 
+# AI-generated pop lyrics converge hard on a small set of stock phrases
+# regardless of theme/genre instructions -- naming them explicitly and
+# asking for the opposite (concrete, theme-specific imagery) works much
+# better than just asking for "originality" in the abstract.
+_CTA_LYRIC_FRESHNESS_NOTE = (
+    "Avoid generic, overused pop filler lines that show up in almost any "
+    "AI-generated song regardless of its theme or genre — for example "
+    "'walking down the street', 'can you feel it/the beat/the rhythm', "
+    "'stepping out into the night/light', 'everything feels right/"
+    "alright', 'we're alive/on fire tonight', 'under the city lights', "
+    "'turn it up/turn it on', or any line built from 'tonight we...'. If "
+    "a line like that comes to mind, replace it with something more "
+    "specific to THIS option's particular theme and mood: a concrete "
+    "image, a small sensory or situational detail, a phrase that "
+    "wouldn't make sense if pasted into a different song. The lyrics "
+    "should read as written FOR this option's specific theme, not "
+    "assembled from interchangeable pop-lyric stock parts — and the "
+    "different options in this batch should also read as using "
+    "different phrasing from each other, not variations on the same "
+    "stock lines."
+)
+
 
 def generate_cta(keyword, language, tempo, api_keys, count=VARIATION_BATCH_SIZE):
     """Text-only call that asks Gemini for `count` distinct, COMPLETE songs
@@ -1057,7 +1079,7 @@ def generate_cta(keyword, language, tempo, api_keys, count=VARIATION_BATCH_SIZE)
         "section repeating loop). " + _CTA_LENGTH_NOTE + " " + _CTA_DYNAMICS_NOTE +
         " " + _PRO_COMPOSITION_NOTE +
         f" Write the actual lyric lines (not the bracket tags) in "
-        f"{language_name}. " + _CTA_SAFETY_NOTE +
+        f"{language_name}. " + _CTA_SAFETY_NOTE + " " + _CTA_LYRIC_FRESHNESS_NOTE +
         f" Return the variations as a 'variations' array of exactly {count} objects."
     )
 
@@ -1118,7 +1140,7 @@ def regenerate_cta(previous_analysis, language, tempo, api_keys, count=VARIATION
         "lyrics_lines array (bracket section tags, optionally with a "
         "short parenthetical staging note, mixed with the actual lyric "
         "lines that follow each one). Write "
-        f"the lyric lines in {language_name}. " + _CTA_SAFETY_NOTE +
+        f"the lyric lines in {language_name}. " + _CTA_SAFETY_NOTE + " " + _CTA_LYRIC_FRESHNESS_NOTE +
         f" Return them as a 'variations' array of exactly {count} objects."
     )
 
